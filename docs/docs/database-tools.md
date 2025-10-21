@@ -13,6 +13,9 @@ The MCP Database Server provides a set of tools that Claude can use to interact 
 | `drop_table` | Remove a table from the database | `table_name`: Name of table<br/>`confirm`: Safety flag (must be true) |
 | `list_tables` | Get a list of all tables | None |
 | `describe_table` | View schema information for a table | `table_name`: Name of table |
+| `list_indexes` | List all indexes in the database | None |
+| `list_table_indexes` | List indexes for a specific table | `table_name`: Name of table |
+| `describe_index` | Get detailed information about an index | `index_name`: Name of index<br/>`table_name`: Table name (optional) |
 | `export_query` | Export query results as CSV/JSON | `query`: SQL SELECT statement<br/>`format`: "csv" or "json" |
 | `append_insight` | Add a business insight to memo | `insight`: Text of insight |
 | `list_insights` | List all business insights | None |
@@ -48,6 +51,28 @@ Create a new table called "CustomerFeedback" with columns for customer ID, ratin
 ```
 
 Claude will use the `create_table` tool to define the new table.
+
+### Index Management
+
+To analyze database indexes for performance optimization:
+
+```
+Show me all indexes in the database
+```
+
+Claude will use the `list_indexes` tool to display all available indexes.
+
+```
+What indexes exist on the Users table?
+```
+
+Claude will use the `list_table_indexes` tool to show indexes specific to that table.
+
+```
+Give me detailed information about the idx_users_email index
+```
+
+Claude will use the `describe_index` tool to provide comprehensive index details.
 
 ### Exporting Data
 

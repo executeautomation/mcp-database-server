@@ -102,4 +102,27 @@ export function getDescribeTableQuery(tableName: string): string {
     throw new Error("Database not initialized");
   }
   return dbAdapter.getDescribeTableQuery(tableName);
-} 
+}
+
+/**
+ * Get database-specific query for listing indexes
+ * @param tableName Optional table name to filter indexes
+ */
+export function getListIndexesQuery(tableName?: string): string {
+  if (!dbAdapter) {
+    throw new Error("Database not initialized");
+  }
+  return dbAdapter.getListIndexesQuery(tableName);
+}
+
+/**
+ * Get database-specific query for describing an index
+ * @param indexName Index name
+ * @param tableName Optional table name for disambiguation
+ */
+export function getDescribeIndexQuery(indexName: string, tableName?: string): string {
+  if (!dbAdapter) {
+    throw new Error("Database not initialized");
+  }
+  return dbAdapter.getDescribeIndexQuery(indexName, tableName);
+}

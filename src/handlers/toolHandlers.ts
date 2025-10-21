@@ -1,9 +1,20 @@
-import { formatErrorResponse } from '../utils/formatUtils.js';
+import { formatErrorResponse } from "../utils/formatUtils.js";
 
 // Import all tool implementations
-import { readQuery, writeQuery, exportQuery } from '../tools/queryTools.js';
-import { createTable, alterTable, dropTable, listTables, describeTable } from '../tools/schemaTools.js';
-import { appendInsight, listInsights } from '../tools/insightTools.js';
+import { readQuery, writeQuery, exportQuery } from "../tools/queryTools.js";
+import {
+  createTable,
+  alterTable,
+  dropTable,
+  listTables,
+  describeTable,
+} from "../tools/schemaTools.js";
+import { appendInsight, listInsights } from "../tools/insightTools.js";
+import {
+  listIndexes,
+  listTableIndexes,
+  describeIndex,
+} from "../tools/indexTools.js";
 
 /**
  * Handle listing available tools
@@ -47,7 +58,8 @@ export function handleListTools() {
       },
       {
         name: "alter_table",
-        description: "Modify existing table schema (add columns, rename tables, etc.)",
+        description:
+          "Modify existing table schema (add columns, rename tables, etc.)",
         inputSchema: {
           type: "object",
           properties: {
@@ -58,7 +70,8 @@ export function handleListTools() {
       },
       {
         name: "drop_table",
-        description: "Remove a table from the database with safety confirmation",
+        description:
+          "Remove a table from the database with safety confirmation",
         inputSchema: {
           type: "object",
           properties: {
@@ -118,6 +131,37 @@ export function handleListTools() {
           properties: {},
         },
       },
+      {
+        name: "list_indexes",
+        description: "List all indexes in the database",
+        inputSchema: {
+          type: "object",
+          properties: {},
+        },
+      },
+      {
+        name: "list_table_indexes",
+        description: "List all indexes for a specific table",
+        inputSchema: {
+          type: "object",
+          properties: {
+            table_name: { type: "string" },
+          },
+          required: ["table_name"],
+        },
+      },
+      {
+        name: "describe_index",
+        description: "Get detailed information about a specific index",
+        inputSchema: {
+          type: "object",
+          properties: {
+            index_name: { type: "string" },
+            table_name: { type: "string" },
+          },
+          required: ["index_name"],
+        },
+      },
     ],
   };
 }
@@ -133,38 +177,47 @@ export async function handleToolCall(name: string, args: any) {
     switch (name) {
       case "read_query":
         return await readQuery(args.query);
-      
+
       case "write_query":
         return await writeQuery(args.query);
-      
+
       case "create_table":
         return await createTable(args.query);
-      
+
       case "alter_table":
         return await alterTable(args.query);
-      
+
       case "drop_table":
         return await dropTable(args.table_name, args.confirm);
-      
+
       case "export_query":
         return await exportQuery(args.query, args.format);
-      
+
       case "list_tables":
         return await listTables();
-      
+
       case "describe_table":
         return await describeTable(args.table_name);
-      
+
       case "append_insight":
         return await appendInsight(args.insight);
-      
+
       case "list_insights":
         return await listInsights();
-      
+
+      case "list_indexes":
+        return await listIndexes();
+
+      case "list_table_indexes":
+        return await listTableIndexes(args.table_name);
+
+      case "describe_index":
+        return await describeIndex(args.index_name, args.table_name);
+
       default:
         throw new Error(`Unknown tool: ${name}`);
     }
   } catch (error: any) {
     return formatErrorResponse(error);
   }
-} 
+}

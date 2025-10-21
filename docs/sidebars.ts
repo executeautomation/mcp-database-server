@@ -36,6 +36,7 @@ const sidebars: SidebarsConfig = {
       label: 'Usage',
       items: [
         'database-tools',
+        'index-management',
         'usage-examples',
       ],
     },

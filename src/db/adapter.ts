@@ -48,6 +48,19 @@ export interface DbAdapter {
    * @param tableName Table name
    */
   getDescribeTableQuery(tableName: string): string;
+
+  /**
+   * Get database-specific query for listing indexes
+   * @param tableName Optional table name to filter indexes
+   */
+  getListIndexesQuery(tableName?: string): string;
+
+  /**
+   * Get database-specific query for describing an index
+   * @param indexName Index name
+   * @param tableName Optional table name for disambiguation
+   */
+  getDescribeIndexQuery(indexName: string, tableName?: string): string;
 }
 
 // Import adapters using dynamic imports

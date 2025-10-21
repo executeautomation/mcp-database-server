@@ -1,5 +1,5 @@
+import sql from "mssql";
 import { DbAdapter } from "./adapter.js";
-import sql from 'mssql';
 
 /**
  * SQL Server database adapter implementation
@@ -21,7 +21,7 @@ export class SqlServerAdapter implements DbAdapter {
   }) {
     this.server = connectionInfo.server;
     this.database = connectionInfo.database;
-    
+
     // Create SQL Server connection config
     this.config = {
       server: connectionInfo.server,
@@ -29,8 +29,8 @@ export class SqlServerAdapter implements DbAdapter {
       port: connectionInfo.port || 1433,
       options: {
         trustServerCertificate: connectionInfo.trustServerCertificate ?? true,
-        ...connectionInfo.options
-      }
+        ...connectionInfo.options,
+      },
     };
 
     // Add authentication options
@@ -49,12 +49,18 @@ export class SqlServerAdapter implements DbAdapter {
    */
   async init(): Promise<void> {
     try {
-      console.error(`[INFO] Connecting to SQL Server: ${this.server}, Database: ${this.database}`);
+      console.error(
+        `[INFO] Connecting to SQL Server: ${this.server}, Database: ${this.database}`
+      );
       this.pool = await new sql.ConnectionPool(this.config).connect();
       console.error(`[INFO] SQL Server connection established successfully`);
     } catch (err) {
-      console.error(`[ERROR] SQL Server connection error: ${(err as Error).message}`);
-      throw new Error(`Failed to connect to SQL Server: ${(err as Error).message}`);
+      console.error(
+        `[ERROR] SQL Server connection error: ${(err as Error).message}`
+      );
+      throw new Error(
+        `Failed to connect to SQL Server: ${(err as Error).message}`
+      );
     }
   }
 
@@ -71,15 +77,16 @@ export class SqlServerAdapter implements DbAdapter {
 
     try {
       const request = this.pool.request();
-      
+
       // Add parameters to the request
       params.forEach((param, index) => {
         request.input(`param${index}`, param);
       });
-      
+
       // Replace ? with named parameters
-      const preparedQuery = query.replace(/\?/g, (_, i) => `@param${i}`);
-      
+      let index = 0;
+      const preparedQuery = query.replace(/\?/g, () => `@param${index++}`);
+
       const result = await request.query(preparedQuery);
       return result.recordset;
     } catch (err) {
@@ -93,26 +100,29 @@ export class SqlServerAdapter implements DbAdapter {
    * @param params Query parameters
    * @returns Promise with result info
    */
-  async run(query: string, params: any[] = []): Promise<{ changes: number, lastID: number }> {
+  async run(
+    query: string,
+    params: any[] = []
+  ): Promise<{ changes: number; lastID: number }> {
     if (!this.pool) {
       throw new Error("Database not initialized");
     }
 
     try {
       const request = this.pool.request();
-      
+
       // Add parameters to the request
       params.forEach((param, index) => {
         request.input(`param${index}`, param);
       });
-      
+
       // Replace ? with named parameters
       const preparedQuery = query.replace(/\?/g, (_, i) => `@param${i}`);
-      
+
       // Add output parameter for identity value if it's an INSERT
       let lastID = 0;
-      if (query.trim().toUpperCase().startsWith('INSERT')) {
-        request.output('insertedId', sql.Int, 0);
+      if (query.trim().toUpperCase().startsWith("INSERT")) {
+        request.output("insertedId", sql.Int, 0);
         const updatedQuery = `${preparedQuery}; SELECT @insertedId = SCOPE_IDENTITY();`;
         const result = await request.query(updatedQuery);
         lastID = result.output.insertedId || 0;
@@ -120,10 +130,10 @@ export class SqlServerAdapter implements DbAdapter {
         const result = await request.query(preparedQuery);
         lastID = 0;
       }
-      
-      return { 
-        changes: this.getAffectedRows(query, lastID), 
-        lastID: lastID 
+
+      return {
+        changes: this.getAffectedRows(query, lastID),
+        lastID: lastID,
       };
     } catch (err) {
       throw new Error(`SQL Server query error: ${(err as Error).message}`);
@@ -161,12 +171,17 @@ export class SqlServerAdapter implements DbAdapter {
   /**
    * Get database metadata
    */
-  getMetadata(): { name: string, type: string, server: string, database: string } {
+  getMetadata(): {
+    name: string;
+    type: string;
+    server: string;
+    database: string;
+  } {
     return {
       name: "SQL Server",
       type: "sqlserver",
       server: this.server,
-      database: this.database
+      database: this.database,
     };
   }
 
@@ -203,13 +218,88 @@ export class SqlServerAdapter implements DbAdapter {
   }
 
   /**
+   * Get database-specific query for listing indexes
+   * @param tableName Optional table name to filter indexes
+   */
+  getListIndexesQuery(tableName?: string): string {
+    let query = `
+      SELECT 
+        i.name,
+        t.name as table_name,
+        i.is_unique,
+        i.type_desc as type
+      FROM 
+        sys.indexes i
+      INNER JOIN 
+        sys.tables t ON i.object_id = t.object_id
+      WHERE 
+        i.is_primary_key = 0
+        AND i.is_unique_constraint = 0
+        AND i.name IS NOT NULL
+    `;
+
+    if (tableName) {
+      query += ` AND t.name = ?`;
+    }
+
+    query += ` ORDER BY t.name, i.name`;
+    return query;
+  }
+
+  /**
+   * Get database-specific query for describing an index
+   * @param indexName Index name
+   * @param tableName Optional table name for disambiguation
+   */
+  getDescribeIndexQuery(indexName: string, tableName?: string): string {
+    let query = `
+      SELECT 
+        i.name,
+        t.name as table_name,
+        i.is_unique,
+        i.is_primary_key,
+        i.type_desc as type,
+        i.fill_factor,
+        i.is_padded,
+        i.is_disabled,
+        i.allow_row_locks,
+        i.allow_page_locks,
+        c.name as column_name,
+        ic.key_ordinal as column_position,
+        ic.is_descending_key,
+        ic.is_included_column,
+        CASE 
+          WHEN ic.is_included_column = 1 THEN 'included'
+          ELSE 'key'
+        END as column_type
+      FROM 
+        sys.indexes i
+      INNER JOIN 
+        sys.tables t ON i.object_id = t.object_id
+      INNER JOIN 
+        sys.index_columns ic ON i.object_id = ic.object_id AND i.index_id = ic.index_id
+      INNER JOIN 
+        sys.columns c ON ic.object_id = c.object_id AND ic.column_id = c.column_id
+      WHERE 
+        i.name = ?
+    `;
+
+    if (tableName) {
+      query += ` AND t.name = ?`;
+    }
+
+    query += ` ORDER BY ic.is_included_column, ic.key_ordinal`;
+    return query;
+  }
+
+  /**
    * Helper to get the number of affected rows based on query type
    */
   private getAffectedRows(query: string, lastID: number): number {
-    const queryType = query.trim().split(' ')[0].toUpperCase();
-    if (queryType === 'INSERT' && lastID > 0) {
+    const queryType = query.trim().split(" ")[0].toUpperCase();
+    if (queryType === "INSERT" && lastID > 0) {
       return 1;
     }
     return 0; // For SELECT, unknown for UPDATE/DELETE without additional query
   }
-} 
+}

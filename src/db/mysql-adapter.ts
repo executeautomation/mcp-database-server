@@ -213,4 +213,64 @@ export class MysqlAdapter implements DbAdapter {
   getDescribeTableQuery(tableName: string): string {
     return `DESCRIBE \`${tableName}\``;
   }
-} 
+
+  /**
+   * Get database-specific query for listing indexes
+   * @param tableName Optional table name to filter indexes
+   */
+  getListIndexesQuery(tableName?: string): string {
+    let query = `
+      SELECT 
+        INDEX_NAME as name,
+        TABLE_NAME as table_name,
+        COLUMN_NAME as column_name,
+        NON_UNIQUE as is_unique,
+        INDEX_TYPE as type
+      FROM 
+        information_schema.STATISTICS
+      WHERE 
+        TABLE_SCHEMA = DATABASE()
+    `;
+    
+    if (tableName) {
+      query += ` AND TABLE_NAME = ?`;
+    }
+    
+    query += ` ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`;
+    return query;
+  }
+
+  /**
+   * Get database-specific query for describing an index
+   * @param indexName Index name
+   * @param tableName Optional table name for disambiguation
+   */
+  getDescribeIndexQuery(indexName: string, tableName?: string): string {
+    let query = `
+      SELECT 
+        s.INDEX_NAME as name,
+        s.TABLE_NAME as table_name,
+        s.COLUMN_NAME as column_name,
+        s.NON_UNIQUE as is_unique,
+        s.INDEX_TYPE as type,
+        s.SEQ_IN_INDEX as column_position,
+        s.CARDINALITY,
+        s.SUB_PART,
+        s.NULLABLE,
+        s.INDEX_COMMENT as comment,
+        CASE WHEN s.NON_UNIQUE = 0 THEN 1 ELSE 0 END as unique_constraint
+      FROM 
+        information_schema.STATISTICS s
+      WHERE 
+        s.TABLE_SCHEMA = DATABASE()
+        AND s.INDEX_NAME = ?
+    `;
+    
+    if (tableName) {
+      query += ` AND s.TABLE_NAME = ?`;
+    }
+    
+    query += ` ORDER BY s.SEQ_IN_INDEX`;
+    return query;
+  }
+}

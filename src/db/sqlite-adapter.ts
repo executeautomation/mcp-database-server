@@ -142,4 +142,61 @@ export class SqliteAdapter implements DbAdapter {
   getDescribeTableQuery(tableName: string): string {
     return `PRAGMA table_info(${tableName})`;
   }
-} 
+
+  /**
+   * Get database-specific query for listing indexes
+   * @param tableName Optional table name to filter indexes
+   */
+  getListIndexesQuery(tableName?: string): string {
+    let query = `
+      SELECT 
+        name,
+        tbl_name as table_name,
+        sql,
+        "unique" as is_unique
+      FROM sqlite_master 
+      WHERE type = 'index' 
+        AND name NOT LIKE 'sqlite_%'
+    `;
+    
+    if (tableName) {
+      query += ` AND tbl_name = ?`;
+    }
+    
+    query += ` ORDER BY tbl_name, name`;
+    return query;
+  }
+
+  /**
+   * Get database-specific query for describing an index
+   * @param indexName Index name
+   * @param tableName Optional table name for disambiguation
+   */
+  getDescribeIndexQuery(indexName: string, tableName?: string): string {
+    let query = `
+      SELECT 
+        name,
+        tbl_name as table_name,
+        sql,
+        sql as definition,
+        CASE 
+          WHEN sql LIKE '%UNIQUE%' THEN 1 
+          ELSE 0 
+        END as is_unique,
+        'btree' as type,
+        CASE 
+          WHEN name LIKE '%_pk_%' OR sql LIKE '%PRIMARY KEY%' THEN 1 
+          ELSE 0 
+        END as is_primary
+      FROM sqlite_master 
+      WHERE type = 'index' 
+        AND name = ?
+    `;
+    
+    if (tableName) {
+      query += ` AND tbl_name = ?`;
+    }
+    
+    return query;
+  }
+}
