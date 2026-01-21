@@ -319,7 +319,7 @@ npm run watch
 
 ## Requirements
 
-- Node.js 18+
+- Node.js 22+
 - For SQL Server connectivity: SQL Server 2012 or later
 - For PostgreSQL connectivity: PostgreSQL 9.5 or later
 

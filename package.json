@@ -7,6 +7,9 @@
     "homepage": "https://github.com/executeautomation/mcp-database-server",
     "bugs": "https://github.com/executeautomation/database-server/issues",
     "type": "module",
+    "engines": {
+        "node": ">=22"
+    },
     "bin": {
         "ea-database-server": "dist/src/index.js"
     },
@@ -24,18 +27,22 @@
     },
     "dependencies": {
         "@aws-sdk/rds-signer": "^3.0.0",
-        "@modelcontextprotocol/sdk": "1.9.0",
-        "mssql": "11.0.1",
+        "@modelcontextprotocol/sdk": "^1.25.2",
+        "jose": "^6.1.3",
+        "mssql": "^11.0.1",
         "mysql2": "^3.14.1",
         "pg": "^8.11.3",
-        "sqlite3": "5.1.7"
+        "sqlite3": "^5.1.7"
     },
     "devDependencies": {
-        "@types/mssql": "^9.1.5",
+        "@types/mssql": "^9.1.8",
         "@types/pg": "^8.11.13",
-        "@types/sqlite3": "5.1.0",
+        "@types/sqlite3": "^5.1.0",
         "rimraf": "^5.0.5",
-        "shx": "0.4.0",
-        "typescript": "5.8.3"
+        "shx": "^0.4.0",
+        "typescript": "^5.8.3"
+    },
+    "overrides": {
+        "jsonwebtoken": "^9.0.2"
     }
 }
