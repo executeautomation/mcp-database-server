@@ -1,14 +1,25 @@
 import { DbAdapter } from "./adapter.js";
 import pg from 'pg';
 
+// Default timeouts (in milliseconds)
+const DEFAULT_STATEMENT_TIMEOUT_MS = 30_000;           // 30 s — kills runaway queries
+const DEFAULT_IDLE_IN_TRANSACTION_TIMEOUT_MS = 60_000; // 60 s — kills forgotten transactions
+const DEFAULT_IDLE_TIMEOUT_MS = 10_000;                // 10 s — release idle pool connections
+const DEFAULT_CONNECTION_TIMEOUT_MS = 30_000;          // 30 s — give up connecting
+
 /**
  * PostgreSQL database adapter implementation
+ *
+ * Uses pg.Pool (max 1) instead of a bare pg.Client so that:
+ *  - idle connections are reaped after idleTimeoutMillis
+ *  - statement_timeout prevents queries from running forever
+ *  - idle_in_transaction_session_timeout kills abandoned transactions
  */
 export class PostgresqlAdapter implements DbAdapter {
-  private client: pg.Client | null = null;
-  private config: pg.ClientConfig;
+  private pool: pg.Pool | null = null;
   private host: string;
   private database: string;
+  private poolConfig: pg.PoolConfig;
 
   constructor(connectionInfo: {
     host: string;
@@ -19,41 +30,63 @@ export class PostgresqlAdapter implements DbAdapter {
     ssl?: boolean | object;
     options?: any;
     connectionTimeout?: number;
+    statementTimeout?: number;
+    idleTimeout?: number;
   }) {
     this.host = connectionInfo.host;
     this.database = connectionInfo.database;
-    
-    // Create PostgreSQL connection config
-    this.config = {
+
+    const statementTimeout = connectionInfo.statementTimeout || DEFAULT_STATEMENT_TIMEOUT_MS;
+
+    this.poolConfig = {
       host: connectionInfo.host,
       database: connectionInfo.database,
       port: connectionInfo.port || 5432,
       user: connectionInfo.user,
       password: connectionInfo.password,
       ssl: connectionInfo.ssl,
-      // Add connection timeout if provided (in milliseconds)
-      connectionTimeoutMillis: connectionInfo.connectionTimeout || 30000,
-    };
+      // Single connection — MCP server is single-threaded
+      max: 1,
+      connectionTimeoutMillis: connectionInfo.connectionTimeout || DEFAULT_CONNECTION_TIMEOUT_MS,
+      idleTimeoutMillis: connectionInfo.idleTimeout || DEFAULT_IDLE_TIMEOUT_MS,
+      // Server-side timeouts applied to every connection
+      statement_timeout: statementTimeout,
+      idle_in_transaction_session_timeout: DEFAULT_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    } as pg.PoolConfig;
   }
 
   /**
-   * Initialize PostgreSQL connection
+   * Initialize PostgreSQL connection pool
    */
   async init(): Promise<void> {
     try {
       console.error(`[INFO] Connecting to PostgreSQL: ${this.host}, Database: ${this.database}`);
-      console.error(`[DEBUG] Connection details:`, {
-        host: this.host, 
+      console.error(`[DEBUG] Pool config:`, {
+        host: this.host,
         database: this.database,
-        port: this.config.port,
-        user: this.config.user,
-        connectionTimeoutMillis: this.config.connectionTimeoutMillis,
-        ssl: !!this.config.ssl
+        port: this.poolConfig.port,
+        user: this.poolConfig.user,
+        max: this.poolConfig.max,
+        connectionTimeoutMillis: this.poolConfig.connectionTimeoutMillis,
+        idleTimeoutMillis: this.poolConfig.idleTimeoutMillis,
+        ssl: !!this.poolConfig.ssl,
       });
-      
-      this.client = new pg.Client(this.config);
-      await this.client.connect();
-      console.error(`[INFO] PostgreSQL connection established successfully`);
+
+      this.pool = new pg.Pool(this.poolConfig);
+
+      // Log pool errors instead of crashing
+      this.pool.on('error', (err) => {
+        console.error('[ERROR] Unexpected pool client error:', err.message);
+      });
+
+      // Verify connectivity
+      const client = await this.pool.connect();
+      try {
+        await client.query('SELECT 1');
+      } finally {
+        client.release();
+      }
+      console.error(`[INFO] PostgreSQL connection pool ready`);
     } catch (err) {
       console.error(`[ERROR] PostgreSQL connection error: ${(err as Error).message}`);
       throw new Error(`Failed to connect to PostgreSQL: ${(err as Error).message}`);
@@ -62,20 +95,15 @@ export class PostgresqlAdapter implements DbAdapter {
 
   /**
    * Execute a SQL query and get all results
-   * @param query SQL query to execute
-   * @param params Query parameters
-   * @returns Promise with query results
    */
   async all(query: string, params: any[] = []): Promise<any[]> {
-    if (!this.client) {
+    if (!this.pool) {
       throw new Error("Database not initialized");
     }
 
     try {
-      // PostgreSQL uses $1, $2, etc. for parameterized queries
       const preparedQuery = query.replace(/\?/g, (_, i) => `$${i + 1}`);
-      
-      const result = await this.client.query(preparedQuery, params);
+      const result = await this.pool.query(preparedQuery, params);
       return result.rows;
     } catch (err) {
       throw new Error(`PostgreSQL query error: ${(err as Error).message}`);
@@ -84,37 +112,31 @@ export class PostgresqlAdapter implements DbAdapter {
 
   /**
    * Execute a SQL query that modifies data
-   * @param query SQL query to execute
-   * @param params Query parameters
-   * @returns Promise with result info
    */
   async run(query: string, params: any[] = []): Promise<{ changes: number, lastID: number }> {
-    if (!this.client) {
+    if (!this.pool) {
       throw new Error("Database not initialized");
     }
 
     try {
-      // Replace ? with numbered parameters
       const preparedQuery = query.replace(/\?/g, (_, i) => `$${i + 1}`);
-      
+
       let lastID = 0;
       let changes = 0;
-      
-      // For INSERT queries, try to get the inserted ID
+
       if (query.trim().toUpperCase().startsWith('INSERT')) {
-        // Add RETURNING clause to get the inserted ID if it doesn't already have one
-        const returningQuery = preparedQuery.includes('RETURNING') 
-          ? preparedQuery 
+        const returningQuery = preparedQuery.includes('RETURNING')
+          ? preparedQuery
           : `${preparedQuery} RETURNING id`;
-          
-        const result = await this.client.query(returningQuery, params);
+
+        const result = await this.pool.query(returningQuery, params);
         changes = result.rowCount || 0;
         lastID = result.rows[0]?.id || 0;
       } else {
-        const result = await this.client.query(preparedQuery, params);
+        const result = await this.pool.query(preparedQuery, params);
         changes = result.rowCount || 0;
       }
-      
+
       return { changes, lastID };
     } catch (err) {
       throw new Error(`PostgreSQL query error: ${(err as Error).message}`);
@@ -123,28 +145,26 @@ export class PostgresqlAdapter implements DbAdapter {
 
   /**
    * Execute multiple SQL statements
-   * @param query SQL statements to execute
-   * @returns Promise that resolves when execution completes
    */
   async exec(query: string): Promise<void> {
-    if (!this.client) {
+    if (!this.pool) {
       throw new Error("Database not initialized");
     }
 
     try {
-      await this.client.query(query);
+      await this.pool.query(query);
     } catch (err) {
       throw new Error(`PostgreSQL batch error: ${(err as Error).message}`);
     }
   }
 
   /**
-   * Close the database connection
+   * Close the connection pool — releases all connections back to the server
    */
   async close(): Promise<void> {
-    if (this.client) {
-      await this.client.end();
-      this.client = null;
+    if (this.pool) {
+      await this.pool.end();
+      this.pool = null;
     }
   }
 
@@ -169,7 +189,6 @@ export class PostgresqlAdapter implements DbAdapter {
 
   /**
    * Get database-specific query for describing a table
-   * @param tableName Table name
    */
   getDescribeTableQuery(tableName: string): string {
     return `
@@ -194,4 +213,4 @@ export class PostgresqlAdapter implements DbAdapter {
         c.ordinal_position
     `;
   }
-} 
+}
