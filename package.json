@@ -1,14 +1,15 @@
 {
-    "name": "@executeautomation/database-server",
-    "version": "1.1.0",
-    "description": "MCP server for interacting with SQLite and SQL Server databases by ExecuteAutomation",
+    "name": "@cmd233/mcp-database-server",
+    "version": "1.4.1",
+    "description": "MCP server for interacting with SQLite, SQL Server, PostgreSQL and MySQL databases (Added stored procedure support and enhanced SQL injection protection)",
     "license": "MIT",
-    "author": "ExecuteAutomation, Ltd (https://executeautomation.com)",
-    "homepage": "https://github.com/executeautomation/mcp-database-server",
-    "bugs": "https://github.com/executeautomation/database-server/issues",
+    "author": "cmd233",
+    "homepage": "https://github.com/cmd233/mcp-database-server",
+    "bugs": "https://github.com/cmd233/mcp-database-server/issues",
     "type": "module",
     "bin": {
-        "ea-database-server": "dist/src/index.js"
+        "ea-database-server": "dist/src/index.js",
+        "mcp-database-server": "dist/src/index.js"
     },
     "files": [
         "dist"
@@ -19,7 +20,6 @@
         "watch": "tsc --watch",
         "start": "node dist/src/index.js",
         "dev": "tsc && node dist/src/index.js",
-        "example": "node examples/example.js",
         "clean": "rimraf dist"
     },
     "dependencies": {
