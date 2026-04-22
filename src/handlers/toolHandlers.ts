@@ -3,6 +3,7 @@ import { formatErrorResponse } from '../utils/formatUtils.js';
 // Import all tool implementations
 import { readQuery, writeQuery, exportQuery } from '../tools/queryTools.js';
 import { createTable, alterTable, dropTable, listTables, describeTable } from '../tools/schemaTools.js';
+import { createType, createIndex, createFunctionAndTrigger } from '../tools/ddlTools.js';
 import { appendInsight, listInsights } from '../tools/insightTools.js';
 
 /**
@@ -66,6 +67,43 @@ export function handleListTools() {
             confirm: { type: "boolean" },
           },
           required: ["table_name", "confirm"],
+        },
+      },
+      {
+        name: "create_type",
+        description:
+          "Create a new PostgreSQL enum type. Only CREATE TYPE ... AS ENUM (...) statements are allowed. Safe-additive only; no CREATE OR REPLACE, no ALTER TYPE, no DROP TYPE.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string" },
+          },
+          required: ["query"],
+        },
+      },
+      {
+        name: "create_index",
+        description:
+          "Create a PostgreSQL index. Allows CREATE [UNIQUE] INDEX [IF NOT EXISTS] ... ON ... (...). Safe-additive only.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string" },
+          },
+          required: ["query"],
+        },
+      },
+      {
+        name: "create_function_and_trigger",
+        description:
+          "Create paired PostgreSQL function + trigger for audit-immutability and similar append-only enforcement. Accepts two separate statements. Function runs first, then trigger; CREATE OR REPLACE is allowed for the function (trigger helpers must be idempotent) but not for the trigger (pick a unique trigger name).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            functionSql: { type: "string" },
+            triggerSql: { type: "string" },
+          },
+          required: ["functionSql", "triggerSql"],
         },
       },
       {
@@ -145,7 +183,16 @@ export async function handleToolCall(name: string, args: any) {
       
       case "drop_table":
         return await dropTable(args.table_name, args.confirm);
-      
+
+      case "create_type":
+        return await createType(args.query);
+
+      case "create_index":
+        return await createIndex(args.query);
+
+      case "create_function_and_trigger":
+        return await createFunctionAndTrigger(args.functionSql, args.triggerSql);
+
       case "export_query":
         return await exportQuery(args.query, args.format);
       
