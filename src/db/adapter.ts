@@ -21,6 +21,14 @@ export interface DbAdapter {
   all(query: string, params?: any[]): Promise<any[]>;
 
   /**
+   * Execute a single statement inside a read-only transaction and return all results.
+   * The database itself rejects writes, so read tools do not depend on how the text starts.
+   * Adapters without it fall back to all().
+   * @param query SQL query to execute
+   */
+  allReadOnly?(query: string): Promise<any[]>;
+
+  /**
    * Execute a query that modifies data
    * @param query SQL query to execute
    * @param params Query parameters

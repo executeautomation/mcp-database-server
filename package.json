@@ -20,14 +20,15 @@
         "start": "node dist/src/index.js",
         "dev": "tsc && node dist/src/index.js",
         "example": "node examples/example.js",
-        "clean": "rimraf dist"
+        "clean": "rimraf dist",
+        "test": "npm run build && node --test test/*.test.mjs"
     },
     "dependencies": {
         "@aws-sdk/rds-signer": "^3.0.0",
         "@modelcontextprotocol/sdk": "1.9.0",
         "mssql": "11.0.1",
         "mysql2": "^3.14.1",
-        "pg": "^8.11.3",
+        "pg": "^8.12.0",
         "sqlite3": "5.1.7"
     },
     "devDependencies": {

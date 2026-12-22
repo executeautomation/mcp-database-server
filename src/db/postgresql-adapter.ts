@@ -83,6 +83,31 @@ export class PostgresqlAdapter implements DbAdapter {
   }
 
   /**
+   * Execute one statement in a READ ONLY transaction, then roll back.
+   * The extended query protocol accepts exactly one statement, so
+   * "SELECT 1; COMMIT; DELETE ..." cannot end the transaction early.
+   * @param query SQL query to execute
+   * @returns Promise with query results
+   */
+  async allReadOnly(query: string): Promise<any[]> {
+    if (!this.client) {
+      throw new Error("Database not initialized");
+    }
+
+    try {
+      await this.client.query('BEGIN TRANSACTION READ ONLY');
+      try {
+        const result = await this.client.query({ text: query, queryMode: 'extended' } as pg.QueryConfig);
+        return result.rows;
+      } finally {
+        await this.client.query('ROLLBACK');
+      }
+    } catch (err) {
+      throw new Error(`PostgreSQL query error: ${(err as Error).message}`);
+    }
+  }
+
+  /**
    * Execute a SQL query that modifies data
    * @param query SQL query to execute
    * @param params Query parameters
