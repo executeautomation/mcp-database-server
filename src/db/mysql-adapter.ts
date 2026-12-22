@@ -148,6 +148,27 @@ export class MysqlAdapter implements DbAdapter {
   }
 
   /**
+   * Execute one statement in a READ ONLY transaction, then roll back.
+   * execute() sends a prepared statement, which holds exactly one statement.
+   */
+  async allReadOnly(query: string): Promise<any[]> {
+    if (!this.connection) {
+      throw new Error("Database not initialized");
+    }
+    try {
+      await this.connection.query('START TRANSACTION READ ONLY');
+      try {
+        const [rows] = await this.connection.execute(query);
+        return Array.isArray(rows) ? rows : [];
+      } finally {
+        await this.connection.query('ROLLBACK');
+      }
+    } catch (err) {
+      throw new Error(`MySQL query error: ${(err as Error).message}`);
+    }
+  }
+
+  /**
    * Execute a SQL query that modifies data
    */
   async run(query: string, params: any[] = []): Promise<{ changes: number, lastID: number }> {

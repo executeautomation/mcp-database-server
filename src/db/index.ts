@@ -39,6 +39,18 @@ export function dbAll(query: string, params: any[] = []): Promise<any[]> {
 }
 
 /**
+ * Execute a read query in a read-only transaction where the adapter supports one
+ * @param query SQL query to execute
+ * @returns Promise with query results
+ */
+export function dbAllReadOnly(query: string): Promise<any[]> {
+  if (!dbAdapter) {
+    throw new Error("Database not initialized");
+  }
+  return dbAdapter.allReadOnly ? dbAdapter.allReadOnly(query) : dbAdapter.all(query);
+}
+
+/**
  * Execute a SQL query that modifies data
  * @param query SQL query to execute
  * @param params Query parameters

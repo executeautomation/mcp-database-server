@@ -1,4 +1,4 @@
-import { dbAll, dbRun, dbExec } from '../db/index.js';
+import { dbAllReadOnly, dbRun, dbExec } from '../db/index.js';
 import { formatErrorResponse, formatSuccessResponse, convertToCSV } from '../utils/formatUtils.js';
 
 /**
@@ -12,7 +12,7 @@ export async function readQuery(query: string) {
       throw new Error("Only SELECT queries are allowed with read_query");
     }
 
-    const result = await dbAll(query);
+    const result = await dbAllReadOnly(query);
     return formatSuccessResponse(result);
   } catch (error: any) {
     throw new Error(`SQL Error: ${error.message}`);
@@ -55,7 +55,7 @@ export async function exportQuery(query: string, format: string) {
       throw new Error("Only SELECT queries are allowed with export_query");
     }
 
-    const result = await dbAll(query);
+    const result = await dbAllReadOnly(query);
     
     if (format === "csv") {
       const csvData = convertToCSV(result);
